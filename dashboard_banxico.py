@@ -257,22 +257,30 @@ with abajo_izq:
     st.pyplot(fig)
 
 with abajo_der:
-    st.subheader("Promedio por mes y año")
-    calor = principal.pivot_table(index="Anio", columns="Mes",
-                                  values="Valor", aggfunc="mean")
+    principal["Variacion"] = principal["Valor"].pct_change() * 100
+    ventana = max(suavizado, 5)
+    principal["Volatilidad"] = principal["Variacion"].rolling(ventana).std()
+    v = principal.dropna(subset=["Volatilidad"])
 
-    fig, ax = plt.subplots(figsize=(6, 3.4))
-    imagen = ax.imshow(calor, cmap="YlGnBu", aspect="auto")
-    fig.colorbar(imagen, ax=ax)
-    ax.set_xticks(range(len(calor.columns)))
-    ax.set_xticklabels(["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul",
-                        "Ago", "Sep", "Oct", "Nov", "Dic"][:len(calor.columns)])
-    ax.set_yticks(range(len(calor.index)))
-    ax.set_yticklabels(calor.index)
-    ax.grid(False)
-    st.pyplot(fig)
-    st.caption("Escala secuencial: el valor tiene orden pero no un cero "
-               "con significado, así que no va divergente.")
+    if v.empty:
+        st.info("Hay muy pocos datos para calcular la volatilidad.")
+    else:
+        pico = v.loc[v["Volatilidad"].idxmax()]
+        st.subheader(f"El periodo más inestable fue {pico['Fecha']:%b %Y}")
+
+        fig, ax = plt.subplots(figsize=(6, 3.4))
+        ax.fill_between(v["Fecha"], v["Volatilidad"], color=GRIS)
+        ax.plot(v["Fecha"], v["Volatilidad"], color=AZUL, linewidth=1.5)
+        ax.scatter(pico["Fecha"], pico["Volatilidad"], color=ROJO, zorder=3)
+        ax.annotate(f"Pico: {pico['Fecha']:%b %Y}",
+                    (pico["Fecha"], pico["Volatilidad"]),
+                    textcoords="offset points", xytext=(8, -4))
+        ax.set_xlabel("Fecha")
+        ax.set_ylabel(f"Desviación de la variación diaria ({ventana} días, %)")
+        st.pyplot(fig)
+    st.caption("Cuanto más alta la curva, más se movió el tipo de cambio "
+               "de un día a otro en esa ventana de días. El punto rojo "
+               "marca el pico.")
 
 
 # ─── Datos ─────────────────────────────────────────────────────────────
